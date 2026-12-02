@@ -69,6 +69,10 @@ jobs:
   tts:
     needs: prepare
     runs-on: ubuntu-latest
+    permissions:
+      packages: read
+    container:
+      image: ghcr.io/fruitcusp/tutalab-worker:latest
     strategy:
       matrix:
         idx: ${{ fromJSON(needs.prepare.outputs.matrix) }}
@@ -80,25 +84,20 @@ jobs:
           repository: fruitcusp/house-data
           token: ${{ secrets.DATA_TOKEN }}
           path: house
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Install ffmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Download prep
         uses: actions/download-artifact@v4
         with:
           name: prep
           path: work
-      - name: Synthesize chunk via TuTaLab API (be am VieNeu duy nhat)
-        run: python3 house/pipeline/tts_api.py --work work --idx ${{ matrix.idx }} --voice "${{ inputs.voice }}"
+      - name: Synthesize chunk
+        env:
+          RUST_DIST: /tmp/rustdist
+        run: python3 house/pipeline/tts_one.py --work work --idx ${{ matrix.idx }} --voice "${{ inputs.voice }}" --engine rust
       - name: Upload audio
         uses: actions/upload-artifact@v4
         with:
           name: audio-${{ matrix.idx }}
-          path: |
-            work/audio-*.wav
-            work/cues/cue-*.json
+          path: work/audio-*.wav
 
   compose:
     needs: tts
