@@ -24,6 +24,7 @@ jobs:
         env:
           DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
           AG_KEY: ${{ secrets.AG_KEY }}
+          AG_FRESH_KEY: ${{ secrets.AG_FRESH_KEY }}
           AG_MODE: serve
           AG_SLOT: ${{ inputs.slot }}
         run: bash .vault/brain/pipelines/ag-run.sh
