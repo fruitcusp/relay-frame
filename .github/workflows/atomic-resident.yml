@@ -1,0 +1,36 @@
+name: atomic-resident
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Model chay tren may (9b = Qwen3.5-9B, 4b = Qwen3.5-4B)"
+        required: true
+        default: "9b"
+        type: choice
+        options:
+          - 9b
+          - 4b
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ secrets.DATA_TOKEN }}
+      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+      VAULT_DIR: ${{ github.workspace }}/.vault
+      RUN_ID: ${{ github.run_id }}
+      MODEL: ${{ inputs.model }}
+      RUN_URL: https://github.com/fruitcusp/relay-frame/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: fruitcusp/house-data
+          token: ${{ secrets.DATA_TOKEN }}
+          path: .vault
+      - name: Run resident (logic in vault)
+        timeout-minutes: 345
+        run: bash .vault/brain/pipelines/atomic-resident-run.sh
