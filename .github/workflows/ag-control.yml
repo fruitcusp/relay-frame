@@ -1,0 +1,40 @@
+name: ag-control
+on:
+  push:
+    paths:
+      - "ag-control.txt"
+permissions:
+  actions: write
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply AG control command
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CMD=$(head -1 ag-control.txt | tr -d '\r')
+          echo "cmd: $CMD"
+          set -- $CMD
+          ACTION="${1:-idle}"
+          shift || true
+          if [ "${1:-}" = "all" ]; then SLOTS="1 2 3 4 5 6"; else SLOTS="$*"; fi
+          if [ "$ACTION" = "on" ]; then
+            for s in $SLOTS; do
+              gh workflow run session.yml --repo "$GITHUB_REPOSITORY" -f slot=$s && echo "on slot $s OK" || echo "on slot $s FAIL"
+              sleep 2
+            done
+          elif [ "$ACTION" = "off" ]; then
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow session.yml --status in_progress --limit 30 --json databaseId --jq '.[].databaseId' | while read -r id; do
+              echo "cancel run $id"
+              gh run cancel "$id" --repo "$GITHUB_REPOSITORY" || true
+            done
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow session.yml --status queued --limit 30 --json databaseId --jq '.[].databaseId' | while read -r id; do
+              echo "cancel queued $id"
+              gh run cancel "$id" --repo "$GITHUB_REPOSITORY" || true
+            done
+          else
+            echo "idle - khong lam gi"
+          fi
