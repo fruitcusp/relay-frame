@@ -1,0 +1,35 @@
+name: ag-pkg-mirror
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: fruitcusp/house-data
+          ref: main
+          token: ${{ secrets.DATA_TOKEN }}
+          path: .vault
+      - name: Mirror AG packages to R2
+        env:
+          GH_TOKEN: ${{ secrets.DATA_TOKEN }}
+        run: |
+          set -e
+          npm install -g wrangler@4 >/dev/null 2>&1 || npm install -g wrangler
+          export CLOUDFLARE_API_TOKEN=$(python3 -c "import json;print([a['token'] for a in json.load(open('.vault/secrets/cf-tokens.json'))['accounts'] if a['name']=='chinh'][0])")
+          export CLOUDFLARE_ACCOUNT_ID=$(python3 -c "import json;print([a['account_id'] for a in json.load(open('.vault/secrets/cf-tokens.json'))['accounts'] if a['name']=='chinh'][0])")
+          for TAG in ag-fresh-1.1.0 ag-vault-20261206 ag-vault-20261125; do
+            echo "== $TAG"
+            mkdir -p "dl/$TAG"
+            gh release download "$TAG" --repo fruitcusp/house-data --dir "dl/$TAG" --clobber
+            for f in dl/$TAG/*; do
+              name=$(basename "$f")
+              echo "put ag-packages/$TAG/$name ($(stat -c%s "$f") byte)"
+              wrangler r2 object put "tutalab-media/ag-packages/$TAG/$name" --file "$f" --remote
+            done
+          done
+          echo MIRROR_DONE
