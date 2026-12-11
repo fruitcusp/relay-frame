@@ -156,7 +156,8 @@ jobs:
       - name: Open tunnel to VPS 2 bot server
         run: |
           mkdir -p ~/.ssh && cp house/secrets/tunnel_key ~/.ssh/tk && chmod 600 ~/.ssh/tk
-          ssh -i ~/.ssh/tk -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -fNL 18081:127.0.0.1:8081 ghproxy@149.118.36.74
+          PROXY_HOST=$(tr -d "\r\n" < house/secrets/proxy-vps-host.txt)
+          ssh -i ~/.ssh/tk -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -fNL 18081:127.0.0.1:8081 "ghproxy@${PROXY_HOST}"
           sleep 2 && curl -s http://127.0.0.1:18081/ | head -c 120
       - name: Deliver to Telegram
         run: python3 house/pipeline/deliver.py --work work --token-file house/secrets/bot_token.txt

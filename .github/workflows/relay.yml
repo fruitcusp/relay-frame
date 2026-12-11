@@ -13,12 +13,14 @@ on:
         required: false
         default: 20
         type: number
-  schedule:
-    - cron: "0 1 * * *"
+
+permissions:
+  contents: read
 
 jobs:
   leg1:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Run leg 1
@@ -31,7 +33,7 @@ jobs:
           set -euo pipefail
           git config --global user.name "relay-frame"
           git config --global user.email "relay-frame@users.noreply.github.com"
-          git clone "https://x-access-token:${DATA_TOKEN}@github.com/fruitcusp/house-data.git" data
+          git clone --depth=1 --single-branch "https://x-access-token:${DATA_TOKEN}@github.com/fruitcusp/house-data.git" data
           cd data
           mkdir -p state units
           if [ ! -f state/state.json ]; then printf '{"units":0}\n' > state/state.json; fi
@@ -57,6 +59,7 @@ jobs:
   leg2:
     needs: leg1
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Run leg 2
@@ -69,7 +72,7 @@ jobs:
           set -euo pipefail
           git config --global user.name "relay-frame"
           git config --global user.email "relay-frame@users.noreply.github.com"
-          git clone "https://x-access-token:${DATA_TOKEN}@github.com/fruitcusp/house-data.git" data
+          git clone --depth=1 --single-branch "https://x-access-token:${DATA_TOKEN}@github.com/fruitcusp/house-data.git" data
           cd data
           mkdir -p state units
           if [ ! -f state/state.json ]; then printf '{"units":0}\n' > state/state.json; fi
@@ -95,6 +98,7 @@ jobs:
   finalize:
     needs: leg2
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Verify relay
@@ -104,7 +108,7 @@ jobs:
           set -euo pipefail
           git config --global user.name "relay-frame"
           git config --global user.email "relay-frame@users.noreply.github.com"
-          git clone "https://x-access-token:${DATA_TOKEN}@github.com/fruitcusp/house-data.git" data
+          git clone --depth=1 --single-branch "https://x-access-token:${DATA_TOKEN}@github.com/fruitcusp/house-data.git" data
           cd data
           TOTAL_UNITS=$(find units -maxdepth 1 -name 'unit-*.txt' -type f 2>/dev/null | wc -l)
           CHECKPOINT_COMMITS=$(git log --oneline --grep='^checkpoint' | wc -l)

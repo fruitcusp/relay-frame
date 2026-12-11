@@ -3,9 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       slot:
-        description: "AG slot (1 = ggoneac8, 2 = myb47062)"
+        description: "AG slot (1-6)"
         required: false
         default: "1"
+permissions:
+  contents: read
 concurrency:
   group: ag-session-${{ inputs.slot }}
   cancel-in-progress: false
