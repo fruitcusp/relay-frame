@@ -1,0 +1,35 @@
+name: relay-prune
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: relay-prune
+  cancel-in-progress: true
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SELF_RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Prune completed workflow runs (paginated)
+        run: |
+          for page in 1 2 3 4 5; do
+            ids=$(gh api "repos/$REPO/actions/runs?status=completed&per_page=100" --jq '.workflow_runs[].id' 2>/dev/null || true)
+            [ -z "$ids" ] && break
+            cnt=0
+            for id in $ids; do
+              [ "$id" = "$SELF_RUN_ID" ] && continue
+              gh api -X DELETE "repos/$REPO/actions/runs/$id" >/dev/null 2>&1 || true
+              cnt=$((cnt+1))
+            done
+            [ "$cnt" -lt 95 ] && break
+          done
+          echo "ok"

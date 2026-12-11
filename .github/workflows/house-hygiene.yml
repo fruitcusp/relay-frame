@@ -1,0 +1,36 @@
+name: house-hygiene
+on:
+  schedule:
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: house-hygiene
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: fruitcusp/house-data
+          ref: main
+          token: ${{ secrets.DATA_TOKEN }}
+          fetch-depth: 1
+          path: .vault
+      - name: Run daily hygiene (muted public logs)
+        env:
+          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+        run: |
+          if bash .vault/brain/pipelines/house-hygiene.sh >/tmp/hygiene.log 2>&1; then
+            echo "hygiene=ok"
+          else
+            echo "hygiene=fail"
+            exit 1
+          fi
