@@ -1,0 +1,107 @@
+name: dsh-control
+# Kenh dieu khien lan DSH/Atomic bang git push (chuan brain/ctl, 09/12/2026):
+# push file dsh-control.txt la lenh chay, 0 luot GitHub API phia Muse.
+# Dinh dang dong 1: seq=<unix ts> action=status
+#                   seq=<ts> action=on target=dsh|k2|qwen8|4b
+#                   seq=<ts> action=off target=dsh|atomic|all
+#                   seq=<ts> action=cancel run=<id>
+# seq da ap dung luu o ctl-state/dsh.seq (idempotent), ket qua o
+# ctl-state/dsh.result doc bang git fetch/show. File lenh khong chua bi mat.
+on:
+  push:
+    paths:
+      - "dsh-control.txt"
+permissions:
+  actions: write
+  contents: write
+concurrency:
+  group: dsh-control
+  cancel-in-progress: false
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply DSH control command
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          CMD=$(head -1 dsh-control.txt | tr -d '\r')
+          echo "cmd: $CMD"
+          SEQ=""; ACTION="idle"; TARGET=""; RUN=""
+          for kv in $CMD; do
+            case "$kv" in
+              seq=*) SEQ="${kv#seq=}" ;;
+              action=*) ACTION="${kv#action=}" ;;
+              target=*) TARGET="${kv#target=}" ;;
+              run=*) RUN="${kv#run=}" ;;
+            esac
+          done
+          LAST=0
+          [ -f ctl-state/dsh.seq ] && LAST=$(tr -dc '0-9' < ctl-state/dsh.seq)
+          [ -z "$LAST" ] && LAST=0
+          if [ -z "$SEQ" ] || [ "$SEQ" -le "$LAST" ] 2>/dev/null; then
+            echo "seq $SEQ <= last $LAST - idle, khong chay trung"
+            exit 0
+          fi
+          RESULT="seq=$SEQ action=$ACTION target=$TARGET"
+          case "$ACTION" in
+            on|open)
+              case "$TARGET" in
+                dsh)
+                  gh workflow run dsh-resident.yml --repo "$GITHUB_REPOSITORY" \
+                    && RESULT="$RESULT dispatch-ok workflow=dsh-resident" \
+                    || RESULT="$RESULT dispatch-FAIL workflow=dsh-resident" ;;
+                k2|qwen8|4b)
+                  gh workflow run atomic-resident.yml --repo "$GITHUB_REPOSITORY" -f model="$TARGET" \
+                    && RESULT="$RESULT dispatch-ok workflow=atomic-resident model=$TARGET" \
+                    || RESULT="$RESULT dispatch-FAIL workflow=atomic-resident model=$TARGET" ;;
+                *) RESULT="$RESULT bad-target" ;;
+              esac ;;
+            off)
+              case "$TARGET" in
+                dsh) WFS="dsh-resident.yml" ;;
+                atomic) WFS="atomic-resident.yml" ;;
+                all) WFS="dsh-resident.yml atomic-resident.yml" ;;
+                *) WFS="" ;;
+              esac
+              if [ -z "$WFS" ]; then RESULT="$RESULT bad-target"; else
+                for wf in $WFS; do
+                  for st in in_progress queued; do
+                    gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --status "$st" --limit 50 --json databaseId --jq '.[].databaseId' | while read -r id; do
+                      echo "cancel $wf $id"
+                      gh run cancel "$id" --repo "$GITHUB_REPOSITORY" || true
+                    done
+                  done
+                done
+                RESULT="$RESULT cancel-done workflows=$WFS"
+              fi ;;
+            cancel)
+              if [ -n "$RUN" ]; then
+                gh run cancel "$RUN" --repo "$GITHUB_REPOSITORY" \
+                  && RESULT="$RESULT cancelled=$RUN" || RESULT="$RESULT cancel-FAIL=$RUN"
+              else RESULT="$RESULT bad-run"; fi ;;
+            status)
+              RUNS=$(for wf in dsh-resident.yml atomic-resident.yml; do
+                echo "workflow=$wf"
+                gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --limit 10 --json databaseId,status,conclusion,createdAt,updatedAt --jq '.[] | "\(.databaseId) \(.status) \(.conclusion // "-") created=\(.createdAt) updated=\(.updatedAt)"'
+              done)
+              RESULT="$RESULT status-done
+          $RUNS" ;;
+            *) RESULT="$RESULT idle" ;;
+          esac
+          mkdir -p ctl-state
+          echo "$SEQ" > ctl-state/dsh.seq
+          printf '%s at=%s\n' "$RESULT" "$(date -u +%FT%TZ)" > ctl-state/dsh.result
+          git config user.name "ctl-bot"
+          git config user.email "ctl-bot@users.noreply.github.com"
+          git add ctl-state/dsh.seq ctl-state/dsh.result
+          git commit -m "ctl-state dsh seq=$SEQ [skip ci]" || exit 0
+          for t in 1 2 3; do
+            git push origin HEAD:main && break
+            git pull --rebase origin main || break
+            sleep 3
+          done
+          echo "done"
